@@ -18,10 +18,6 @@ void extractFrameHeaderInfo(unpackmp2_t* u) {
            ISO formula: N = 12*bitrate*1000/freq (slots), bytes = (N+pad)*4.
            Compute as ((12000*br)/freq + pad) * 4 to preserve integer truncation. */
         u->hdrLength = ((12000 * u->hdrBitrate) / u->hdrFrequency + ((u->fb[2] & 0x02)>>1)) * 4;
-        /* Layer I: all subbands available (up to 32, capped at MAX_SBLIMIT=30) */
-        u->sbLimit = 30;  /* TODO: expand MAX_SBLIMIT to 32 for full Layer I */
-        u->jsBound = u->sbLimit;
-        u->jsBound = u->sbLimit;
     } else {
         u->hdrBitrate = FRMHDR_BITRATE[(u->hdrLsf==0 ? 0 : 1)][(u->fb[2] & 0xF0)>>4];
         /* Layer II: 1152 samples/frame, slot=1B. 144000 = 36*1000*1 */
@@ -39,7 +35,8 @@ void extractFrameHeaderInfo(unpackmp2_t* u) {
     else if (brpch <= 80)      u->allocTabNum = 0;
     else                       u->allocTabNum = (u->hdrFrequency == 48000) ? 0 : 1;
 
-    u->sbLimit = ALLOCTAB_LENGTHS[(int)u->allocTabNum];
+    /* Layer I always codes all 32 subbands (no allocation tables). */
+    u->sbLimit = (u->hdrLayer == 1) ? 32 : ALLOCTAB_LENGTHS[(int)u->allocTabNum];
     u->jsBound = u->sbLimit;
     if (u->hdrMode == 1)       u->jsBound = (u->hdrModeExt + 1) * 4;
     else if (u->hdrMode == 3)  u->jsBound = 0;

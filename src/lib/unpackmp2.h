@@ -37,7 +37,7 @@
 
 typedef unsigned int U32;   /* 32 bit unsigned integer */
 
-#define MAX_SBLIMIT 30
+#define MAX_SBLIMIT 32
 
 #define UM2_VERSION  '\2'  /* um2 file format version (v1.2: byte-exact) */
 

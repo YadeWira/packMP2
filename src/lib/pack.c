@@ -88,6 +88,7 @@ void packFrame_L1(unpackmp2_t* u) {
     int i, j, q;
 
     u->fbpos = 32 + (u->hdrHasCrc ? 16 : 0);
+    memset(u->fb+(u->fbpos>>3), 0, sizeof(u->fb)-(u->fbpos>>3));
 
     /* Layer I: fixed 4-bit bit allocation per subband */
     for (i = 0; i < u->sbLimit; i++) {
@@ -95,6 +96,8 @@ void packFrame_L1(unpackmp2_t* u) {
             fbputbits(u, u->bitalloc2BITS[j][i], 4);
         }
     }
+    /* Layer I CRC covers header bits 16-31 + bit allocation only (no SCFSI). */
+    writeHeaderCRC(u);
 
     /* Layer I: no SCFSI — scalefactor always present if allocated */
     for (i = 0; i < u->sbLimit; i++) {

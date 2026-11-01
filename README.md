@@ -1,7 +1,8 @@
 # packMP2
 
 Lossless MPEG Audio Layer II (MP2) transformation + compression.
-Layer II only — Layer I (MP1) files are rejected cleanly.
+Layer II (MP2) and Layer I (MP1) are supported, byte-exact.
+Layer I is verified on the ISO test vector only, see [Layer I status](#layer-i-mp1-status).
 
 **packMP2** is a sub-project of **packMP3**. It provides the MP2 layer
 codec: frame reordering (unpackmp2) + optimized compression (TCAM2).
@@ -22,6 +23,24 @@ um2 files. Two backends:
 
 Copyright (C) 2009-2010 Michael Henke (unpackmp2) — GPLv3.
 Copyright (C) 2026 Tovy (TCAM2, zpaq tuning) — GPLv3.
+
+## Layer I (MP1) status
+
+Checked on the ISO Layer I test vector `fl1.mpg` (32 kHz stereo, 384 kb/s, 49 frames, 28224 bytes):
+
+- `unpack` then `pack` is byte-exact; `x --verify` reports BYTE-EXACT OK.
+- TCAM2 (zstd level 1) gives 22794 bytes (80.8% of the original).
+
+Fixed after v0.8, when Layer I was not actually usable:
+
+- Layer I frames were parsed with the Layer II subband limit (27/30) instead of 32,
+  so the um2 was mis-structured (49956 vs 28224 bytes, no compression).
+- `pack` did not write the CRC-16 of protected frames (it came back as `0000`).
+  Layer I CRC covers header bits 16-31 plus the 32x(1-2) bit allocations.
+
+Only one Layer I vector was tested (stereo, 32 kHz, no joint stereo, CRC present). Mono, joint stereo
+and 44.1/48 kHz Layer I are untested. Layer II output is unchanged: um2 identical to v0.8 on the
+corpus MP2 samples checked.
 
 ## How it works
 
