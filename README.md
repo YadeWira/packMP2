@@ -1,5 +1,9 @@
 # packMP2
 
+> **Maintenance only.** This repository will receive maintenance updates only
+> (bug and security fixes). Its successor is **[PMPA](https://github.com/YadeWira/PMPA)**,
+> which is more robust and more secure; new development happens there.
+
 Lossless MPEG Audio Layer II (MP2) transformation + compression.
 Layer II (MP2) and Layer I (MP1) are supported, byte-exact.
 Layer I is verified on the ISO test vector and 29 corpus files (no joint stereo), see [Layer I status](#layer-i-mp1-status).
