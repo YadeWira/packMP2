@@ -38,7 +38,7 @@ Fixed after v0.8, when Layer I was not actually usable:
 - `pack` did not write the CRC-16 of protected frames (it came back as `0000`).
   Layer I CRC covers header bits 16-31 plus the 32x(1-2) bit allocations.
 
-Fixed in v0.8.1 (reported in issue #1):
+Fixed in v0.8.2 (reported in issue #1):
 
 - A stream whose first frame header does not describe a decodable frame (it reads past its own length,
   or uses the forbidden Layer I allocation code 15) made `unpack` fail with

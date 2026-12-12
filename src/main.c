@@ -1,5 +1,5 @@
 /*  packMP2 — MPEG Audio Layer I/II lossless transform + compression
-    Unified CLI with switches for testing. v0.8.1
+    Unified CLI with switches for testing. v0.8.2
     Copyright (C) 2009-2010 Michael Henke, 2026 Tovy. GPLv3.
 */
 
@@ -19,7 +19,7 @@
 
 #include "zpaq_c.h"
 
-#define VERSION "0.8.1"
+#define VERSION "0.8.2"
 
 /* Forward declarations */
 extern int unpack(FILE *in, FILE *out);
