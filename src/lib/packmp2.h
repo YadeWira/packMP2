@@ -20,8 +20,8 @@ extern "C" {
 #endif
 
 #define PACKMP2_VERSION_MAJOR 0
-#define PACKMP2_VERSION_MINOR 7
-#define PACKMP2_VERSION_PATCH 0
+#define PACKMP2_VERSION_MINOR 8
+#define PACKMP2_VERSION_PATCH 1
 
 /* ---- compression methods ---- */
 #define PACKMP2_METHOD_ZSTD  1   /* zstd + trained dict (fast, ~90%)   */

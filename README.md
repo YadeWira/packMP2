@@ -2,7 +2,7 @@
 
 Lossless MPEG Audio Layer II (MP2) transformation + compression.
 Layer II (MP2) and Layer I (MP1) are supported, byte-exact.
-Layer I is verified on the ISO test vector only, see [Layer I status](#layer-i-mp1-status).
+Layer I is verified on the ISO test vector and 29 corpus files (no joint stereo), see [Layer I status](#layer-i-mp1-status).
 
 **packMP2** is a sub-project of **packMP3**. It provides the MP2 layer
 codec: frame reordering (unpackmp2) + optimized compression (TCAM2).
@@ -38,9 +38,21 @@ Fixed after v0.8, when Layer I was not actually usable:
 - `pack` did not write the CRC-16 of protected frames (it came back as `0000`).
   Layer I CRC covers header bits 16-31 plus the 32x(1-2) bit allocations.
 
-Only one Layer I vector was tested (stereo, 32 kHz, no joint stereo, CRC present). Mono, joint stereo
-and 44.1/48 kHz Layer I are untested. Layer II output is unchanged: um2 identical to v0.8 on the
-corpus MP2 samples checked.
+Fixed in v0.8.1 (reported in issue #1):
+
+- A stream whose first frame header does not describe a decodable frame (it reads past its own length,
+  or uses the forbidden Layer I allocation code 15) made `unpack` fail with
+  `too many bits read from frame`. Those leading bytes are now kept as preamble and unpack resyncs
+  on the next frame. The sample from the issue (32 kHz stereo, 288 kb/s, 8647 frames) now roundtrips.
+- A truncated last frame was silently dropped. Its bytes are now stored as trailer.
+- Non-audio bytes between two frames were silently dropped (`unpack` returned 0, `pack` gave back a
+  shorter file). `unpack` now refuses with an error, since the um2 format only has room for bytes
+  before the first and after the last frame. Callers should keep such files verbatim.
+
+Layer I checked byte-exact (unpack, pack, TCAM2 and back) on the 29 files of the corpus `audio/mp1`:
+mono and stereo, 32/44.1/48 kHz, 64-448 kb/s, with and without CRC. Joint stereo Layer I has no
+real sample yet (the corpus has none), so it remains untested. Layer II output is unchanged.
+Run `tests/regress.sh <dir-with-mp1-mp2>` to repeat the check.
 
 ## How it works
 

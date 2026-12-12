@@ -84,11 +84,13 @@ void unpackFrame_L1(unpackmp2_t* u) {
     int i, j, q;
 
     u->fbpos = 32 + (u->hdrHasCrc ? 16 : 0);    /* skip header and crc */
+    u->bad = 0;
 
     /* Layer I: fixed 4-bit bit allocation per subband (not table-driven) */
     for (i = 0; i < u->sbLimit; i++) {
         for (j = 0; j < ((i < u->jsBound) ? 2 : 1); j++) {
             int bits = fbgetbits(u, 4);
+            if (bits == 15) u->bad = 1;    /* forbidden by ISO 11172-3 */
             u->bitalloc2BITS[j][i] = bits;
             /* bits=0 means not allocated. Use ALLOC[bits] as dummy pointer
                (ALLOC[0]={3,5} but we never dereference ->steps for Layer I) */
@@ -135,6 +137,14 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
 
     unpackmp2_t *um2_array = calloc(MAX_FRAMES_PER_BLOCK, sizeof(unpackmp2_t));
     unsigned char *skipped_data = malloc(MAX_SYNC_SKIP_BYTES);
+    /* Push-back buffer: when a frame header at the start of the stream turns out
+       not to describe a decodable frame, its bytes (minus the first) are returned
+       to the input so we can resync inside them. Works on pipes too (no fseek). */
+    unsigned char pb[4096];
+    int pbn = 0, pbi = 0;
+    U32 carry = 0;                 /* bytes already stored in skipped_data (preamble) */
+#define RD_GETC()  (pbi < pbn ? (int)pb[pbi++] : getc(infile))
+#define RD_EOF()   (pbi >= pbn && feof(infile))
     if (!um2_array || !skipped_data) {
         free(um2_array); free(skipped_data);
         return 1;
@@ -145,9 +155,9 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
 
         /* ----- read a block of frames from input file ----- */
         for (framesInBlock = 0; framesInBlock < MAX_FRAMES_PER_BLOCK; framesInBlock++) {
-            int b0 = getc(infile);
-            int b1 = getc(infile);
-            int b2 = getc(infile);
+            int b0 = RD_GETC();
+            int b1 = RD_GETC();
+            int b2 = RD_GETC();
             int b3 = EOF;
 
             /* check um2 file header (input is already unpacked) */
@@ -158,9 +168,10 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
             }
 
             /* sync to frame header; capture non-MP2 bytes */
-            skipped = 0;
+            skipped = carry;
+            carry = 0;
             while (skipped <= MAX_SYNC_SKIP_BYTES) {
-                b3 = getc(infile);
+                b3 = RD_GETC();
                 if ((b0 == EOF) || (b1 == EOF) || (b2 == EOF) || (b3 == EOF)) {
                     if (framecount == 0) {
                         fprintf(stderr, "NOT AN MP2 FILE. (sync frame header, skipped %d bytes, EOF.)\n",
@@ -202,8 +213,18 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
             }
             if (skipped != 0) {
                 if(!unpackmp2_quiet) fprintf(stderr, "skipped(%d) frame(%d)\n", skipped, framecount);
+                /* The um2 format only stores non-audio bytes before the first frame
+                   and after the last one. Bytes between two frames used to be
+                   dropped silently (unpack returned 0, pack then produced a
+                   shorter file). Refuse instead, so callers keep the file verbatim. */
+                if (framecount > 0 && !RD_EOF()) {
+                    fprintf(stderr, "error: %d bytes of non-audio data between frames "
+                            "(frame %d) cannot be stored losslessly\n", skipped, framecount);
+                    free(um2_array); free(skipped_data);
+                    return 4;
+                }
             }
-            if (feof(infile)) {
+            if (RD_EOF()) {
                 break;
             }
 
@@ -214,11 +235,28 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
             u->fb[3] = b3;
             extractFrameHeaderInfo(u);
 
-            if ((fread(&u->fb[4], 1, u->hdrLength-4, infile) != (unsigned)(u->hdrLength-4))
-                || feof(infile)) {
-                fprintf(stderr, "read mp2 frame: EOF.\n");
-                break;
-            } else if (ferror(infile)) {
+            {
+                int k, got = 0;
+                for (k = 4; k < u->hdrLength; k++) {
+                    int c = RD_GETC();
+                    if (c == EOF) break;
+                    u->fb[k] = (unsigned char)c;
+                    got++;
+                }
+                if (got != u->hdrLength - 4) {
+                    /* Truncated last frame: keep its bytes as trailer so the
+                       roundtrip stays byte-exact (they were dropped before). */
+                    fprintf(stderr, "read mp2 frame: EOF.\n");
+                    if (framecount == 0 || skipped + 4 + got > MAX_SYNC_SKIP_BYTES) {
+                        free(um2_array); free(skipped_data);
+                        return 4;
+                    }
+                    memcpy(skipped_data + skipped, u->fb, 4 + got);
+                    skipped += 4 + got;
+                    break;
+                }
+            }
+            if (ferror(infile)) {
                 perror("read mp2 frame");
                 break;
             }
@@ -226,6 +264,26 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
                 unpackFrame_L1(u);
             else
                 unpackFrame(u);
+
+            /* A header at the very start of the stream that does not describe a
+               decodable frame (reads past its own length, or Layer I allocation
+               code 15) is not audio: keep its first byte as preamble and resync
+               on the bytes that follow. Without this one corrupt leading frame
+               made the whole file fail ("too many bits read from frame"). */
+            if (framecount == 0 && framesInBlock == 0 &&
+                (u->bad || (int)(u->fbpos >> 3) > u->hdrLength) &&
+                u->hdrLength - 1 + (pbn - pbi) <= (int)sizeof(pb) &&
+                skipped + 1 < MAX_SYNC_SKIP_BYTES) {
+                int rest = pbn - pbi;
+                skipped_data[skipped++] = u->fb[0];
+                memmove(pb + (u->hdrLength - 1), pb + pbi, rest);
+                memcpy(pb, &u->fb[1], u->hdrLength - 1);
+                pbi = 0;
+                pbn = u->hdrLength - 1 + rest;
+                carry = skipped;
+                framesInBlock--;
+                continue;
+            }
 
             /* first frame: write um2 header + preamble (non-audio data before first frame) */
             if (framecount == 0) {
@@ -419,7 +477,7 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
         }
 
         /* ----- end of input file ----- */
-        if (feof(infile)) {
+        if (RD_EOF()) {
             /* write "empty block" */
             putc(0, outfile); putc(0, outfile);
             /* write non-audio data after last frame */

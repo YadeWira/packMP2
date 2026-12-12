@@ -84,6 +84,7 @@ typedef struct {
     unsigned char   numChannels;  /* number of channels, calculated using hdrMode: 1=Mono, 2=Dual/Joint/Stereo */
     unsigned char   allocTabNum;  /* number of the bit allocation table */
     unsigned char   sbLimit;      /* scalefactor band limit, translated using allocTabNum in ALLOCTAB_LENGTHS */
+    unsigned char   bad;          /* set when the frame cannot be a valid frame (Layer I alloc 15) */
     unsigned char   jsBound;      /* joint stereo boundary, calculated using hdrMode and hdrModeExt or sbLimit */
 } unpackmp2_t;
 

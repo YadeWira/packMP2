@@ -7,6 +7,7 @@
 
 /* Parse frame header bytes and populate the unpackmp2_t metadata fields. */
 void extractFrameHeaderInfo(unpackmp2_t* u) {
+    u->bad         = 0;
     u->hdrLsf      = FRMHDR_LSF[(u->fb[1] & 0x18)>>3];
     u->hdrLayer    = 4 - ((u->fb[1] & 0x06)>>1);  /* 11=I, 10=II, 01=III */
     u->hdrFrequency = FRMHDR_FREQUENCY[(u->fb[2] & 0x0C)>>2] >> u->hdrLsf;
