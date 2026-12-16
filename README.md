@@ -53,10 +53,21 @@ Fixed in v0.8.2 (reported in issue #1):
   shorter file). `unpack` now refuses with an error, since the um2 format only has room for bytes
   before the first and after the last frame. Callers should keep such files verbatim.
 
-Layer I checked byte-exact (unpack, pack, TCAM2 and back) on the 29 files of the corpus `audio/mp1`:
-mono and stereo, 32/44.1/48 kHz, 64-448 kb/s, with and without CRC. Joint stereo Layer I has no
-real sample yet (the corpus has none), so it remains untested. Layer II output is unchanged.
-Run `tests/regress.sh <dir-with-mp1-mp2>` to repeat the check.
+Fixed in v0.8.3:
+
+- A frame whose stored CRC-16 (or any header field) does not rebuild to the same bytes was passed by `unpack`
+  and came back different from `pack`, with no error. `unpack` now rebuilds every frame with the real pack code
+  and refuses the file if one differs (a corrupt leading frame is still kept as preamble). On the 115 MPEG audio
+  files of the corpus nothing changes: 111 exact, 4 refused, as before.
+
+Layer I checked byte-exact (unpack, pack, TCAM2 and back) on the 29 real files of the corpus `audio/mp1`
+(mono and stereo, 32/44.1/48 kHz, 64-448 kb/s, with and without CRC) and on the sample from issue #1.
+Joint stereo Layer I has no real sample, so it is covered by 24 synthetic streams (3 rates, 4 joint-stereo
+bounds, CRC on and off) written from ISO 11172-3 by `tests/gen_mp1_joint.py`; they roundtrip exact, and
+ffmpeg decodes each one to the same audio as its plain-stereo twin, which checks the bit layout against an
+independent decoder. The Layer I CRC covers the header bits 16-31 and the bit allocations as the ISO reference
+decoder computes them (up to the joint-stereo bound); ffmpeg's CRC check uses a different range in joint stereo.
+Layer II output is unchanged. Run `tests/regress.sh <dir-with-mp1-mp2>` and `tests/synthetic.sh` to repeat.
 
 ## How it works
 

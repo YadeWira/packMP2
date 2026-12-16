@@ -77,6 +77,29 @@ void unpackFrame(unpackmp2_t* u) {
     }
 }
 
+/* pack.c */
+void packFrame_L1(unpackmp2_t* u);
+
+/* Does this frame rebuild to exactly the bytes it was read from? unpack keeps the
+   frame as metadata and pack rewrites it, header CRC included; a frame whose
+   stored CRC differs from the recomputed one (a different convention, or a
+   corrupt CRC) came back different with no error. Rebuild a copy with the real
+   pack code and compare the audio part (the rest is stored as filler). */
+static int frame_repacks(const unpackmp2_t* u) {
+    unpackmp2_t* c = malloc(sizeof *c);
+    int ok;
+    if (!c) return 0;
+    memcpy(c, u, sizeof *c);
+    if (c->hdrLayer == 1) packFrame_L1(c); else packFrame(c);
+    {
+        unsigned n = u->fbpos >> 3, r = u->fbpos & 7;
+        ok = (c->fbpos == u->fbpos) && memcmp(c->fb, u->fb, n) == 0 &&
+             (r == 0 || ((c->fb[n] ^ u->fb[n]) & (0xFF << (8 - r)) & 0xFF) == 0);
+    }
+    free(c);
+    return ok;
+}
+
 /* Decompose one packed Layer I MP1 frame from the frame buffer into metadata arrays.
    Layer I differs from Layer II in: fixed 4-bit bit allocation, no SCFSI,
    12 samples per subband (no granule grouping). Reference: amp11lib amp1dec.cpp */
@@ -270,8 +293,18 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
                code 15) is not audio: keep its first byte as preamble and resync
                on the bytes that follow. Without this one corrupt leading frame
                made the whole file fail ("too many bits read from frame"). */
+            int not_audio = u->bad || (int)(u->fbpos >> 3) > u->hdrLength;
+            if (!not_audio && !frame_repacks(u)) {
+                if (framecount == 0 && framesInBlock == 0) not_audio = 1;
+                else {
+                    fprintf(stderr, "error: frame %d does not rebuild to the same bytes "
+                            "(CRC or header fields), cannot be stored losslessly\n", framecount);
+                    free(um2_array); free(skipped_data);
+                    return 4;
+                }
+            }
             if (framecount == 0 && framesInBlock == 0 &&
-                (u->bad || (int)(u->fbpos >> 3) > u->hdrLength) &&
+                not_audio &&
                 u->hdrLength - 1 + (pbn - pbi) <= (int)sizeof(pb) &&
                 skipped + 1 < MAX_SYNC_SKIP_BYTES) {
                 int rest = pbn - pbi;
