@@ -11,6 +11,10 @@
    Unaffected by v0.6 heap refactor (harmless stderr interleaving). */
 int unpackmp2_quiet = 0;
 
+/* Reason for the last unpack() failure, so library callers get it in their msg
+   buffer instead of on stderr. Thread-local, so the library stays reentrant. */
+_Thread_local char unpackmp2_reason[160] = "";
+
 /* MPEG frame header lookup tables */
 const char  FRMHDR_LSF[4]        = {2, 3, 1, 0};
 const int   FRMHDR_FREQUENCY[4]  = {44100, 48000, 32000, -1};

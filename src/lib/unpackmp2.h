@@ -105,6 +105,7 @@ void writeHeaderCRC(unpackmp2_t* u);
 
 /* pack.c */
 extern int unpackmp2_quiet;  /* set to 1 to suppress info stderr output */
+extern _Thread_local char unpackmp2_reason[160];  /* why the last unpack() failed (per thread) */
 void packFrame(unpackmp2_t* u);
 int  pack(FILE* infile, FILE* outfile);
 int  pack_optimized(FILE* infile, FILE* outfile);

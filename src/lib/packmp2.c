@@ -72,14 +72,15 @@ int packmp2_compress(const unsigned char *in,  size_t  in_len,
     }
     fwrite(in, 1, in_len, mp2_f); rewind(mp2_f);
 
-    /* Suppress info stderr from internal functions (errors still print) */
+    /* Suppress stderr from internal functions; unpack failures come back in msg */
     int saved_quiet = unpackmp2_quiet; unpackmp2_quiet = 1;
     int saved_tc_quiet = tcam2_quiet; tcam2_quiet = 1;
 
+    unpackmp2_reason[0] = 0;
     int rc = unpack(mp2_f, um2_f);
     fclose(mp2_f);
     if (rc) { fclose(um2_f); unpackmp2_quiet=saved_quiet; tcam2_quiet=saved_tc_quiet;
-              snprintf(msg,256,"packmp2: unpack failed"); return 1; }
+              snprintf(msg,256,"packmp2: unpack failed%s%s", unpackmp2_reason[0] ? ": " : "", unpackmp2_reason); return 1; }
 
     /* Read um2 into buffer */
     rewind(um2_f);

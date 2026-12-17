@@ -60,6 +60,13 @@ Fixed in v0.8.3:
   and refuses the file if one differs (a corrupt leading frame is still kept as preamble). On the 115 MPEG audio
   files of the corpus nothing changes: 111 exact, 4 refused, as before.
 
+Changed in v0.8.4 (library only, the command line prints what it printed before):
+
+- `unpack` wrote its refusal messages (`error: N bytes of non-audio data between frames ...`, `NOT AN MP2 FILE ...`,
+  `frame N does not rebuild ...`) to stderr even when called through the library, so a caller that stores the file
+  verbatim as the documented fallback showed an `error:` line next to a success. The library now stays quiet and
+  returns the reason in `msg` (`packmp2: unpack failed: <reason>`). Results are unchanged on the whole corpus.
+
 Layer I checked byte-exact (unpack, pack, TCAM2 and back) on the 29 real files of the corpus `audio/mp1`
 (mono and stereo, 32/44.1/48 kHz, 64-448 kb/s, with and without CRC) and on the sample from issue #1.
 Joint stereo Layer I has no real sample, so it is covered by 24 synthetic streams (3 rates, 4 joint-stereo

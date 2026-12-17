@@ -5,6 +5,14 @@
 
 #include "unpackmp2.h"
 
+/* An unpack failure is both reported to stderr (CLI use) and kept in
+   unpackmp2_reason so a library caller can read it from the msg buffer
+   instead. The library path sets unpackmp2_quiet, so it prints nothing. */
+#define UNPACK_ERR(prefix, ...) do { \
+    snprintf(unpackmp2_reason, sizeof unpackmp2_reason, __VA_ARGS__); \
+    if (!unpackmp2_quiet) fprintf(stderr, "%s%s\n", prefix, unpackmp2_reason); \
+} while (0)
+
 /* Buffer for bytes skipped during frame sync (max 5 MB).
    Stores non-audio data found before/after/between MP2 frames.
    Per-call heap allocation (v0.6) — no longer a static buffer. */
@@ -185,7 +193,7 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
 
             /* check um2 file header (input is already unpacked) */
             if ((framecount==0) && (b0=='u') && (b1=='m') && (b2=='2')) {
-                fprintf(stderr, "NOT AN MP2 FILE. (found um2 file header)\n");
+                UNPACK_ERR("", "NOT AN MP2 FILE. (found um2 file header)");
                 free(um2_array); free(skipped_data);
                 return 4;
             }
@@ -197,8 +205,7 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
                 b3 = RD_GETC();
                 if ((b0 == EOF) || (b1 == EOF) || (b2 == EOF) || (b3 == EOF)) {
                     if (framecount == 0) {
-                        fprintf(stderr, "NOT AN MP2 FILE. (sync frame header, skipped %d bytes, EOF.)\n",
-                                skipped);
+                        UNPACK_ERR("", "NOT AN MP2 FILE. (sync frame header, skipped %d bytes, EOF.)", skipped);
                         free(um2_array); free(skipped_data);
                         return 4;
                     } else {
@@ -226,8 +233,7 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
             }
             if (skipped >= MAX_SYNC_SKIP_BYTES) {
                 if (framecount == 0) {
-                    fprintf(stderr, "NOT AN MP2 FILE. (sync frame header, skipped %d bytes, no sync.)\n",
-                            skipped);
+                    UNPACK_ERR("", "NOT AN MP2 FILE. (sync frame header, skipped %d bytes, no sync.)", skipped);
                     free(um2_array); free(skipped_data);
                     return 4;
                 } else {
@@ -241,8 +247,8 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
                    dropped silently (unpack returned 0, pack then produced a
                    shorter file). Refuse instead, so callers keep the file verbatim. */
                 if (framecount > 0 && !RD_EOF()) {
-                    fprintf(stderr, "error: %d bytes of non-audio data between frames "
-                            "(frame %d) cannot be stored losslessly\n", skipped, framecount);
+                    UNPACK_ERR("error: ", "%d bytes of non-audio data between frames "
+                            "(frame %d) cannot be stored losslessly", skipped, framecount);
                     free(um2_array); free(skipped_data);
                     return 4;
                 }
@@ -269,7 +275,7 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
                 if (got != u->hdrLength - 4) {
                     /* Truncated last frame: keep its bytes as trailer so the
                        roundtrip stays byte-exact (they were dropped before). */
-                    fprintf(stderr, "read mp2 frame: EOF.\n");
+                    if(!unpackmp2_quiet) fprintf(stderr, "read mp2 frame: EOF.\n");
                     if (framecount == 0 || skipped + 4 + got > MAX_SYNC_SKIP_BYTES) {
                         free(um2_array); free(skipped_data);
                         return 4;
@@ -297,8 +303,8 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
             if (!not_audio && !frame_repacks(u)) {
                 if (framecount == 0 && framesInBlock == 0) not_audio = 1;
                 else {
-                    fprintf(stderr, "error: frame %d does not rebuild to the same bytes "
-                            "(CRC or header fields), cannot be stored losslessly\n", framecount);
+                    UNPACK_ERR("error: ", "frame %d does not rebuild to the same bytes "
+                            "(CRC or header fields), cannot be stored losslessly", framecount);
                     free(um2_array); free(skipped_data);
                     return 4;
                 }
@@ -490,8 +496,8 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
             const unpackmp2_t* u = &um2_array[frm];
             i = u->hdrLength - (u->fbpos>>3);
             if (i < 0) {
-                fprintf(stderr, "error: too many bits read from frame "
-                        "(length=%d, bitpos=%d)\ncorrupted mp2 file or bug?\n",
+                UNPACK_ERR("error: ", "too many bits read from frame "
+                        "(length=%d, bitpos=%d), corrupted mp2 file or bug?",
                         u->hdrLength, u->fbpos);
                 free(um2_array); free(skipped_data);
                 return 4;
