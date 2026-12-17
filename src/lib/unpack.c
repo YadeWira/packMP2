@@ -181,6 +181,8 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
         return 1;
     }
 
+    int free_seen = 0;   /* saw a frame header with bitrate index 0 (free-format) */
+
     for (;;) {
         int framesInBlock = 0;
 
@@ -193,7 +195,7 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
 
             /* check um2 file header (input is already unpacked) */
             if ((framecount==0) && (b0=='u') && (b1=='m') && (b2=='2')) {
-                UNPACK_ERR("", "NOT AN MP2 FILE. (found um2 file header)");
+                UNPACK_ERR("", "not an MP1/MP2 stream: the input already starts with an um2 header");
                 free(um2_array); free(skipped_data);
                 return 4;
             }
@@ -205,7 +207,11 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
                 b3 = RD_GETC();
                 if ((b0 == EOF) || (b1 == EOF) || (b2 == EOF) || (b3 == EOF)) {
                     if (framecount == 0) {
-                        UNPACK_ERR("", "NOT AN MP2 FILE. (sync frame header, skipped %d bytes, EOF.)", skipped);
+                        if (free_seen)
+                            UNPACK_ERR("", "no usable MPEG audio frame found: the stream looks free-format "
+                                    "(bitrate index 0), which is not supported (read %d bytes to end of file)", skipped);
+                        else
+                            UNPACK_ERR("", "no MPEG audio frame header found (read %d bytes to end of file), not an MP1/MP2 stream", skipped);
                         free(um2_array); free(skipped_data);
                         return 4;
                     } else {
@@ -224,6 +230,11 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
                     ) {
                         break;      /* OK - frame sync! */
                     } else {
+                        if ( (b0 == 0xFF) &&
+                             (((b1&0xFE) == 0xFC) || ((b1&0xFE) == 0xF4) ||
+                              ((b1&0xFE) == 0xFE) || ((b1&0xFE) == 0xF6)) &&
+                             ((b2&0xF0) == 0x00) && ((b2&0x0C) != 0x0C) )
+                            free_seen = 1;              /* valid layer/frequency but free bitrate */
                         skipped_data[skipped++] = b0;   /* no frame sync */
                         b0 = b1;
                         b1 = b2;
@@ -233,7 +244,11 @@ int unpack_opt(FILE* infile, FILE* outfile, int opt) {
             }
             if (skipped >= MAX_SYNC_SKIP_BYTES) {
                 if (framecount == 0) {
-                    UNPACK_ERR("", "NOT AN MP2 FILE. (sync frame header, skipped %d bytes, no sync.)", skipped);
+                    if (free_seen)
+                        UNPACK_ERR("", "no usable MPEG audio frame found: the stream looks free-format "
+                                "(bitrate index 0), which is not supported (searched %d bytes)", skipped);
+                    else
+                        UNPACK_ERR("", "no MPEG audio frame header found in the first %d bytes, not an MP1/MP2 stream", skipped);
                     free(um2_array); free(skipped_data);
                     return 4;
                 } else {

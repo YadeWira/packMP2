@@ -9,7 +9,13 @@ int tcam2_decompress_dict(FILE *in, FILE *out,
     if(getc(in)!='T'||getc(in)!='C'||getc(in)!='A'||getc(in)!='M'||getc(in)!='2')
     {fprintf(stderr,"TCAM2: bad header\n");return 1;}
     int stored=getc(in);
-    long osz=((long)getc(in)<<24)|((long)getc(in)<<16)|((long)getc(in)<<8)|getc(in);
+    int ob[4];
+    for (int k = 0; k < 4; k++) ob[k] = getc(in);
+    if (ob[0] == EOF || ob[1] == EOF || ob[2] == EOF || ob[3] == EOF) {
+        fprintf(stderr, "TCAM2: truncated header\n");
+        return 1;
+    }
+    long osz=((long)ob[0]<<24)|((long)ob[1]<<16)|((long)ob[2]<<8)|ob[3];
     size_t csz=0,ccap=65536;unsigned char*cmp=malloc(ccap);if(!cmp)return 1;int c;
     while((c=getc(in))!=EOF){if(csz>=ccap){ccap*=2;cmp=realloc(cmp,ccap);if(!cmp)return 1;}cmp[csz++]=c;}
 

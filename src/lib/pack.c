@@ -121,6 +121,10 @@ void packFrame_L1(unpackmp2_t* u) {
     }
 }
 
+/* Number of entries of one allocation-code table (ATAB2 has 8, ATAB3 has 4, the rest 16).
+   A bit-allocation code read from the um2 must stay below this, or it would index past the table. */
+static int atab_size(const sballoc_t** t) { return (t == ATAB2) ? 8 : (t == ATAB3) ? 4 : 16; }
+
 /* Read um2 v2 from infile, repack to mp2, write to outfile.
    Preserves non-audio data (preamble, filler, trailer) for byte-exact roundtrip. */
 int pack_opt(FILE* infile, FILE* outfile, int opt) {
@@ -148,7 +152,7 @@ int pack_opt(FILE* infile, FILE* outfile, int opt) {
         int frm, i, j, q, bits;
 
         /* ----- read a block of frames from input file ----- */
-        framesInBlock = (getc(infile)<<8) | getc(infile);
+        framesInBlock = ((getc(infile)&0xFF)<<8) | (getc(infile)&0xFF);
         if (feof(infile)) {
             fprintf(stderr, "error: EOF while reading frames_in_block! "
                             "(corrupted um2 file or bug?)\n");
@@ -198,7 +202,23 @@ int pack_opt(FILE* infile, FILE* outfile, int opt) {
                     /* Derive layer from fb[1] (needed for packFrame vs packFrame_L1) */
                     u->hdrLayer = 4 - ((u->fb[1] & 0x06)>>1);
                     if (b == EOF) break;
+                    /* unpack only writes frames with a sync byte, a real bitrate and a real
+                       sampling rate; anything else is corrupt and must not reach the length maths */
+                    if (u->fb[0] != 0xFF || (u->fb[2] & 0xF0) == 0x00 || (u->fb[2] & 0xF0) == 0xF0 ||
+                        (u->fb[2] & 0x0C) == 0x0C) {
+                        fprintf(stderr, "error: invalid frame header in frame %d "
+                                        "(corrupted um2 file or bug?)\n", framecount);
+                        free(um2_array);
+                        return 5;
+                    }
                     extractFrameHeaderInfo(u);
+                    if (u->hdrFrequency <= 0 || u->hdrBitrate <= 0 || u->hdrLength <= 0 ||
+                        u->hdrLength > (int)sizeof(u->fb) - 4) {
+                        fprintf(stderr, "error: invalid frame header in frame %d "
+                                        "(corrupted um2 file or bug?)\n", framecount);
+                        free(um2_array);
+                        return 5;
+                    }
                     framecount++;
                 }
                 if (i < u->sbLimit) {
@@ -215,6 +235,13 @@ int pack_opt(FILE* infile, FILE* outfile, int opt) {
                         } else { u->bitalloc2[1][i] = u->bitalloc2[0][i]; }
                     } else {
                         const sballoc_t*** alloc = ALLOCTABS[u->allocTabNum >> 1];
+                        if ((b & 0x0F) >= atab_size(alloc[i]) ||
+                            (i < u->jsBound && (b >> 4) >= atab_size(alloc[i]))) {
+                            fprintf(stderr, "error: bit allocation out of range in frame %d "
+                                            "(corrupted um2 file or bug?)\n", framecount);
+                            free(um2_array);
+                            return 5;
+                        }
                         u->bitalloc2BITS[0][i] = b & 0x0F;
                         u->bitalloc2[0][i] = alloc[i][b & 0x0F];
                         if (i < u->jsBound) {
@@ -323,7 +350,7 @@ int pack_opt(FILE* infile, FILE* outfile, int opt) {
                                     for (q = 0; q < 12; q++) {
                                         u->sampleBITS[j][q][i] = getc(infile);
                                         if (bits > 8) {
-                                            u->sampleBITS[j][q][i] |= getc(infile)<<8;
+                                            u->sampleBITS[j][q][i] |= (getc(infile)&0xFF)<<8;
                                         }
                                     }
                                 }
@@ -345,16 +372,16 @@ int pack_opt(FILE* infile, FILE* outfile, int opt) {
                                     for (q = 0; q < 36; q += 3) {
                                         u->sampleBITS[j][q][i] = getc(infile);
                                         if (bitalloc2->bits > 8) {
-                                            u->sampleBITS[j][q][i] |= getc(infile)<<8;
+                                            u->sampleBITS[j][q][i] |= (getc(infile)&0xFF)<<8;
                                         }
                                         if (bitalloc2->steps == 0) {
                                             u->sampleBITS[j][q+1][i] = getc(infile);
                                             if (bitalloc2->bits > 8) {
-                                                u->sampleBITS[j][q+1][i] |= getc(infile)<<8;
+                                                u->sampleBITS[j][q+1][i] |= (getc(infile)&0xFF)<<8;
                                             }
                                             u->sampleBITS[j][q+2][i] = getc(infile);
                                             if (bitalloc2->bits > 8) {
-                                                u->sampleBITS[j][q+2][i] |= getc(infile)<<8;
+                                                u->sampleBITS[j][q+2][i] |= (getc(infile)&0xFF)<<8;
                                             }
                                         }
                                     }

@@ -6,7 +6,7 @@
 
 set -e
 
-VERSION="${1:-0.8.4}"
+VERSION="${1:-0.8.5}"
 ARCH="${2:-amd64}"
 PKG="packmp2_${VERSION}_${ARCH}"
 DEB="${PKG}.deb"
